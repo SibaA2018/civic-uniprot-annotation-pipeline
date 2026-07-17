@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Generated output files
+data/output/*
+!data/output/.gitkeep
+
+# Generated annotation files (if created outside data/output)
+*_uniprot_annotations.xlsx
+*_failed_uniprot_rows.tsv
