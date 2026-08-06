@@ -7,7 +7,10 @@ import requests
 import sys
 import logging
 
+import sys
 
+print("DEBUG sys.argv:", sys.argv)
+print("DEBUG count:", len(sys.argv))
 
 
 if len(sys.argv) != 2:
@@ -26,15 +29,55 @@ df = pd.read_csv(
 logging.info("Loaded %d CIViC records.", len(df))
 
 # add gene-t-uniprot
+from functools import lru_cache
+
+from functools import lru_cache
+
+# Cache queries to prevent duplicate API requests for identical genes
+@lru_cache(maxsize=None)
 def add_gene_to_uniprot(gene):
-    query= f"gene_exact:{gene} AND organism_id:9606 AND reviewed:true"
-    encoded_query= urllib.parse.quote(query)
-    url= f"https://rest.uniprot.org/uniprotkb/search?query={encoded_query}&fields=accession&format=json"
-    r= requests.get(url)
-    if r.status_code==200:
-        results=r.json().get("results", [])
-        if results: 
-            return results[0]["primaryAccession"]
+    # Ignore invalid symbols, punctuation, and reserved boolean keywords
+    invalid_genes = {"NOT", "AND", "OR", "?", "-", "N/A", "NONE", "NULL"}
+    
+    # Return None if gene is empty, in invalid_genes, contains '>', starts with a digit,
+    # or contains special Lucene search characters like colons or parentheses
+    if (
+        not gene 
+        or gene.upper() in invalid_genes 
+        or ">" in gene 
+        or re.match(r"^\d", gene)
+        or re.search(r"[:\(\)\[\]\*\?]", gene)
+    ):
+        return None
+
+    query = f"gene_exact:{gene} AND organism_id:9606 AND reviewed:true"
+    encoded_query = urllib.parse.quote(query)
+    url = f"https://rest.uniprot.org/uniprotkb/search?query={encoded_query}&fields=accession&format=json"
+    
+    try:
+        # Timeout after 5 seconds if UniProt doesn't respond
+        r = requests.get(url, timeout=5)
+        if r.status_code == 200:
+            results = r.json().get("results", [])
+            if results: 
+                accession = results[0]["primaryAccession"]
+                print(f"{gene} mapped -> {accession}")
+                return accession
+            else:
+                print(f"{gene}: No UniProt record found")
+        else:
+            print(f"API Error for {gene}: HTTP {r.status_code}")
+
+    except requests.exceptions.Timeout:
+        # Explicit print statement for timeouts
+        print(f"⚠️ TIMEOUT ERROR: API call timed out after 5s for gene '{gene}'")
+        logging.warning("API call timed out for gene: %s", gene)
+
+    except requests.exceptions.RequestException as e:
+        # Catch-all for other network errors (connection failed, DNS errors, etc.)
+        print(f"⚠️ NETWORK ERROR for gene '{gene}': {e}")
+        logging.warning("Failed request for %s: %s", gene, e)
+        
     return None
 
 # Compile a regular expression that identifies common words and phrases
@@ -255,36 +298,43 @@ def build_annotation(row):
 # Preserve the original CIViC evidence identifier from the evidence_id column for traceability and cross-referencing.
 df["civic_evidence_id"] = df["evidence_id"]
 
-expanded_gene_rows =[]
+expanded_gene_rows = []
 
 for _, row in df.iterrows():
-
     genes = row["mapped_genes"]
-    uniprots=row["uniprot_ids"]
+    uniprots = row["uniprot_ids"]
 
+    # Check if the row had no genes or if ANY gene failed to map to UniProt (i.e., contains None)
+    any_failed = (len(genes) == 0) or (None in uniprots)
 
-    # Expand records containing multiple mapped genes into one row per gene–UniProt pair.
-
-    if len(genes)>1:
-
-        for gene, uniprot in zip(genes,uniprots):
-            
-            if uniprot:
-                new_row=row.copy()
-                
-                new_row["gene_symbol"]=gene
-                new_row["uniprot_id"] =uniprot
-
-                expanded_gene_rows.append(new_row)
-    else:
-        # Preserve single-gene records without expansion.
-        new_row = row.copy()  
-
+    if any_failed:
+        # If any part failed to map, append every gene-uniprot pair so failed entries are tracked
         if genes:
+            for gene, uniprot in zip(genes, uniprots):
+                new_row = row.copy()
+                new_row["gene_symbol"] = gene
+                new_row["uniprot_id"] = uniprot
+                expanded_gene_rows.append(new_row)
+        else:
+            # Handle empty mapped_genes list
+            new_row = row.copy()
+            new_row["gene_symbol"] = None
+            new_row["uniprot_id"] = None
+            expanded_gene_rows.append(new_row)
+
+    else:
+        # All genes mapped successfully
+        if len(genes) > 1:
+            for gene, uniprot in zip(genes, uniprots):
+                new_row = row.copy()
+                new_row["gene_symbol"] = gene
+                new_row["uniprot_id"] = uniprot
+                expanded_gene_rows.append(new_row)
+        else:
+            new_row = row.copy()
             new_row["gene_symbol"] = genes[0]
             new_row["uniprot_id"] = uniprots[0]
-
-        expanded_gene_rows.append(new_row)
+            expanded_gene_rows.append(new_row)
         
 # Create the expanded annotation table with one row per mapped gene–UniProt pair.
 df_expanded= pd.DataFrame(expanded_gene_rows)
@@ -340,9 +390,8 @@ df_expanded["uniprot_annotation"] = df_expanded.apply(
     axis=1
 )
 
-# Create the final UniProt annotation table for export.
+# Create the final UniProt annotation table for export (excluding "Gene")
 uniprot_table = pd.DataFrame({
-    "Gene": df_expanded["gene_symbol"],
     "UniProt_ID": df_expanded["uniprot_id"],
     "Source": "CIViC",
     "PubMed_ID": df_expanded["citation_id"],
@@ -350,16 +399,17 @@ uniprot_table = pd.DataFrame({
     "Annotation": df_expanded["uniprot_annotation"]
 })
 
-# Write the completed annotation table to an Excel workbook.
-# Create an output filename based on the input TSV.
+# Define output filename for a tab-delimited text file (.txt)
+final_filename = f"{input_stem}_uniprot_annotations.txt"
 
-final_filename = f"{input_stem}_uniprot_annotations.xlsx"
-
-
-uniprot_table.to_excel(
+# Save as a tab-separated text file with Unix newline line endings (\n)
+uniprot_table.to_csv(
     final_filename,
-    index=False
+    sep="\t",
+    index=False,
+    lineterminator="\n"
 )
+
 logging.info(
     "Unique mapped genes: %d",
     df["mapped_genes"].explode().nunique()
