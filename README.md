@@ -96,7 +96,7 @@ Export Excel Annotation Table
 Clone the repository
 
 ```bash
-git clone https://github.com/<username>/CiviC-uniprot-annotation-pipeline.git
+git clone https://github.com/SibaA2018/CiviC-uniprot-annotation-pipeline.git
 
 cd CiviC-uniprot-annotation-pipeline
 ```
