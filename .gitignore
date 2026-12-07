@@ -16,6 +16,10 @@ venv/
 data/output/*
 !data/output/.gitkeep
 
-# Generated annotation files (if created outside data/output)
+# CIViC input downloads and the pipeline's outputs (written next to the input file).
+# uniprot_gene_cache.tsv is NOT ignored: it records the accessions each run used.
+*AcceptedClinicalEvidenceSummaries*.tsv
+*_uniprot_annotations.txt
 *_uniprot_annotations.xlsx
 *_failed_uniprot_rows.tsv
+*.log
