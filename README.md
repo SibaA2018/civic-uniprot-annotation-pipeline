@@ -20,8 +20,8 @@ A Python pipeline that converts **CIViC clinical variant evidence** into **UniPr
 ## Usage
 
 ```bash
-git clone https://github.com/SibaA2018/CiviC-uniprot-annotation-pipeline.git
-cd CiviC-uniprot-annotation-pipeline
+git clone https://github.com/SibaA2018/civic-uniprot-annotation-pipeline.git
+cd civic-uniprot-annotation-pipeline
 pip install -r requirements.txt
 python CiviC_to_UniProt.py 01-Dec-2026-AcceptedClinicalEvidenceSummaries.tsv
 ```
