@@ -136,7 +136,7 @@ The tests cover gene extraction, annotation text, record filtering, per-gene fus
 ## Repository structure
 
 ```
-CiviC-uniprot-annotation-pipeline/
+civic-uniprot-annotation-pipeline/
 ├── CiviC_to_UniProt.py       pipeline script
 ├── uniprot_gene_cache.tsv    gene → accession cache (updated by each run)
 ├── tests/                    unit tests
