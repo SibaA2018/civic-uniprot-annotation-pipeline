@@ -19,12 +19,18 @@ A Python pipeline that converts **CIViC clinical variant evidence** into **UniPr
 
 ## Usage
 
-Set up once:
+**First time only, on a computer that doesn't have the project yet.** Run this from the folder where you want the project to go (not from inside an existing copy, which would create a second copy nested inside it):
 
 ```bash
 git clone https://github.com/SibaA2018/civic-uniprot-annotation-pipeline.git
 cd civic-uniprot-annotation-pipeline
 pip install -r requirements.txt
+```
+
+**If you already have the project**, don't clone again. To get the latest changes from GitHub, run this from the project folder:
+
+```bash
+git pull
 ```
 
 For each CIViC release, put the downloaded TSV in its own folder inside the project (e.g. `December2026/`) and pass the script the path to it, from the project folder:
