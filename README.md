@@ -1,203 +1,150 @@
 # CIViC → UniProt Annotation Pipeline
 
-A Python pipeline for transforming **CIViC clinical variant evidence** into **standardized UniProt protein annotations**. The pipeline automates gene extraction, UniProt mapping, evidence normalization, and annotation generation, producing structured outputs suitable for protein knowledgebases and downstream bioinformatics workflows.
+A Python pipeline that converts **CIViC clinical variant evidence** into **UniProt protein annotation lines**. It reads a CIViC evidence TSV export, extracts the genes in each molecular profile, maps them to reviewed human UniProt accessions, and writes one annotation line per evidence record and protein.
 
 ---
 
-## Overview
+## What the pipeline does
 
-Clinical variant knowledgebases such as **CIViC (Clinical Interpretation of Variants in Cancer)** contain valuable evidence describing the relationships between genetic variants, diseases, therapies, and clinical significance. However, these records are not directly compatible with UniProt's protein annotation format.
-
-This project bridges that gap by automatically converting CIViC evidence records into standardized UniProt-compatible annotations while preserving important biological context.
-
-The pipeline:
-
-- Parses complex molecular profiles
-- Maps genes to reviewed human UniProt accessions
-- Detects fusion proteins
-- Preserves disease ontology information (DOID)
-- Includes therapy information when available
-- Flags potentially negative clinical evidence
-- Generates standardized UniProt annotation text
-- Exports annotations to Excel for downstream curation
-
----
-
-## Features
-
-- Gene extraction from complex CIViC molecular profiles
-- Automatic mapping to reviewed human UniProt accessions
-- Support for fusion proteins
-- Disease Ontology (DOID) formatting
-- Therapy annotation
-- Detection of negative or non-supportive evidence statements
-- Standardized UniProt annotation generation
-- Automatic reporting of failed UniProt mappings
-- Dynamic input/output filenames
-- Logging for reproducible processing
-
----
-
-## Supported Molecular Profile Formats
-
-The parser supports common CIViC molecular profile formats, including:
-
-```
-TP53 R175H
-
-EML4::ALK
-
-PIK3CA E545K AND FGFR3 S249C
-
-PIK3CA E545K OR FGFR3 S249C
-
-EGFR + MET
-
-BRAF, KRAS
-
-NOT KIT D816V
-```
-
-Duplicate gene symbols are removed while preserving their original order.
-
----
-
-## Workflow
-
-```
-CIViC TSV
-     │
-     ▼
-Load Evidence Records
-     │
-     ▼
-Normalize Molecular Profiles
-     │
-     ▼
-Extract Gene Symbols
-     │
-     ▼
-Map Genes to UniProt
-     │
-     ▼
-Expand Multi-Gene Records
-     │
-     ▼
-Generate UniProt Annotations
-     │
-     ▼
-Export Excel Annotation Table
-```
-
----
-
-## Installation
-
-Clone the repository
-
-```bash
-git clone https://github.com/SibaA2018/CiviC-uniprot-annotation-pipeline.git
-
-cd CiviC-uniprot-annotation-pipeline
-```
-
-Create a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Activate
-
-macOS/Linux
-
-```bash
-source .venv/bin/activate
-```
-
-Windows
-
-```bash
-.venv\Scripts\activate
-```
-
-Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
+1. **Loads** a CIViC "Accepted Clinical Evidence Summaries" TSV.
+2. **Drops records** that should not be annotated:
+   - records flagged in CIViC (`is_flagged = True`);
+   - records whose `citation_id` is not a PubMed ID (e.g. conference abstracts cited by DOI).
+3. **Extracts gene symbols** from each molecular profile (see [Molecular profiles](#molecular-profiles)).
+4. **Maps each gene to UniProt** (see [Gene → UniProt mapping](#gene--uniprot-mapping)).
+5. **Expands records to one row per gene**, so a profile with three genes produces three annotation lines.
+6. **Builds the annotation text** and writes the output files.
 
 ---
 
 ## Usage
 
-Run the pipeline on any CIViC Accepted Clinical Evidence TSV file.
+```bash
+git clone https://github.com/SibaA2018/civic-uniprot-annotation-pipeline.git
+cd civic-uniprot-annotation-pipeline
+pip install -r requirements.txt
+python CiviC_to_UniProt.py 01-Dec-2026-AcceptedClinicalEvidenceSummaries.tsv
+```
+
+Output files are written **next to the input file**, named after it:
+
+| File | Contents |
+| --- | --- |
+| `<input>_uniprot_annotations.txt` | The annotations (tab-delimited, `\n` line endings, no quoting) |
+| `<input>_failed_uniprot_rows.tsv` | Records/genes with no UniProt accession, for review. Written on every run (header only if nothing failed). |
+
+Progress and summary counts (records dropped, lookup results, failed genes) are logged to the console. To keep a log: `python CiviC_to_UniProt.py input.tsv 2> run.log`.
+
+---
+
+## Output format
+
+`<input>_uniprot_annotations.txt` has these columns:
+
+| Column | Description |
+| --- | --- |
+| UniProt_ID | Reviewed human UniProt accession |
+| Source | `CIViC` |
+| PubMed_ID | PubMed ID of the supporting publication |
+| CIViC_ID | CIViC evidence ID |
+| Annotation | Annotation text (below) |
+
+Annotation text:
+
+```
+[Disease & Variants] Variant: <molecular profile>. Disease: <disease> (<DOID>). Therapy: <therapies>.
+<evidence type>: <evidence type description>. Note: fusion protein. Evidence Statement: <statement>
+```
+
+- `Disease`, the DOID, and `Therapy` are left out when CIViC has no value (e.g. Functional evidence has no disease).
+- The evidence type description is neutral wording ("evidence on whether the variant …"), so it reads correctly for positive, negative and inconclusive findings. The evidence statement gives the actual result.
+- `Note: fusion protein.` is added only for genes that are fusion partners in the profile (`EML4::ALK`). Other genes in the same profile, e.g. ABCB1 in `EML4::ALK Fusion AND ABCB1 Overexpression`, do not get it.
+- The annotation does not classify findings as positive or negative.
+
+---
+
+## Molecular profiles
+
+Supported formats include:
+
+```
+TP53 R175H
+EML4::ALK Fusion                 EML4, ALK
+EML4::ALK e20::e20               EML4, ALK (exon labels ignored)
+v::ALK Fusion                    ALK ("v" / "?" = unknown partner, ignored)
+PIK3CA E545K AND FGFR3 S249C     PIK3CA, FGFR3   (also OR, " + ", commas)
+BRAF Amplification AND ( BRAF V600E OR BRAF V600K )
+VHL Splice Site (c.340+1G>A)     VHL
+NOT KIT D816V                    KIT
+```
+
+- Genes after `NOT` **are mapped**: evidence about the absence of a variant is still informative for that protein.
+- Lowercase `and` is not a separator (CIViC uses it for two variants of the same gene).
+- Tokens that are not gene symbols (placeholders, exon labels, HGVS fragments) are ignored.
+- `Methylation signature ST-EPN-ZFTA` (supratentorial ependymoma, ZFTA fusion-positive) is mapped to ZFTA only, as a fusion with an unknown partner: the methylation class does not identify the partner (RELA, NCOA1, NCOA2, MAML2 or MN1).
+- Profiles without a gene symbol that has a UniProt entry (e.g. TMB, MSI, IGH, microRNAs) go to the failed-rows file.
+
+---
+
+## Gene → UniProt mapping
+
+Each gene symbol is searched among **reviewed human UniProt entries** (`gene_exact:<gene> AND organism_id:9606 AND reviewed:true`). Because that search also matches gene synonyms, the result is chosen by the entry's **primary gene name**:
+
+| Match | Meaning |
+| --- | --- |
+| `primary` | An entry's primary gene name equals the symbol (used) |
+| `synonym` | No primary-name match, but exactly one entry lists the symbol as a synonym (used; logged for checking) |
+| `ambiguous` | Several entries list the symbol only as a synonym (not mapped) |
+| `not_found` | No reviewed human entry (not mapped) |
+| `override` | Hand-curated correction (see below) |
+
+### Cache and UniProt releases
+
+Lookups are saved in `uniprot_gene_cache.tsv` (next to the script), with the UniProt release each was looked up in. At the start of each run the current UniProt release is checked:
+
+- entries from the current release are reused without a lookup;
+- entries from an older release are looked up again, and any accession that changed is logged as a warning;
+- if UniProt can't be reached, the older cached result is used, and it is retried on the next run.
+
+Delete the cache file to force every gene to be looked up again. The cache is committed to the repository as a record of which accessions were used.
+
+Requests are paced and retried (timeouts, network errors, HTTP 429 rate limiting with `Retry-After`, 5xx errors), so a busy UniProt does not silently drop genes.
+
+### Hand-curated corrections
+
+`GENE_OVERRIDES` in `CiviC_to_UniProt.py` lists genes where the automatic mapping is known to be wrong:
+
+| CIViC gene | Accession | Reason |
+| --- | --- | --- |
+| GNAS | P63092 | GNAS is the primary name of 4 entries; CIViC variants are in the G(s) alpha subunit |
+| TTF1 | P43699 | In CIViC, TTF1 is thyroid transcription factor 1 (NKX2-1), not transcription termination factor 1 |
+
+Each correction is checked against UniProt once per release. If an accession has been merged, made obsolete, or moved out of Swiss-Prot, a warning is logged on every run until the table is updated.
+
+---
+
+## Tests
 
 ```bash
-python CiviC_to_UniProt.py 01-Jul-2026-AcceptedClinicalEvidenceSummaries.tsv
+python -m unittest discover tests
 ```
 
-Example outputs
-
-```
-01-Jul-2026-AcceptedClinicalEvidenceSummaries_uniprot_annotations.xlsx
-
-01-Jul-2026-AcceptedClinicalEvidenceSummaries_failed_uniprot_rows.tsv
-```
+The tests cover gene extraction, annotation text, record filtering, per-gene fusion notes, and the UniProt lookup logic (with UniProt responses mocked, so no network access is needed).
 
 ---
 
-## Output
-
-The final annotation table contains:
-
-| Column     | Description                      |
-| ---------- | -------------------------------- |
-| Gene       | Gene symbol                      |
-| UniProt_ID | Reviewed human UniProt accession |
-| Source     | CIViC                            |
-| PubMed_ID  | Supporting publication           |
-| CIViC_ID   | CIViC evidence identifier        |
-| Annotation | Standardized UniProt annotation  |
-
----
-
-## Technologies
-
-- Python
-- pandas
-- requests
-- pathlib
-- logging
-- Regular Expressions (re)
-- UniProt REST API
-- CIViC Knowledgebase
-
----
-
-## Future Improvements
-
-- Support additional CIViC molecular profile types
-
----
-
-## Repository Structure
+## Repository structure
 
 ```
-CiviC-uniprot-annotation-pipeline/
-
-├── CiviC_to_UniProt.py
-├── README.md
+civic-uniprot-annotation-pipeline/
+├── CiviC_to_UniProt.py       pipeline script
+├── uniprot_gene_cache.tsv    gene → accession cache (updated by each run)
+├── tests/                    unit tests
 ├── requirements.txt
-├── LICENSE
-├── .gitignore
-│
-├── docs/
-│
-├── examples/
-│
-└── data/
+└── README.md
 ```
+
+CIViC input files and generated outputs are ignored by git (see `.gitignore`).
 
 ---
 
