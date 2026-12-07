@@ -81,7 +81,7 @@ NOT KIT D816V                    KIT
 - Genes after `NOT` **are mapped**: evidence about the absence of a variant is still informative for that protein.
 - Lowercase `and` is not a separator (CIViC uses it for two variants of the same gene).
 - Tokens that are not gene symbols (placeholders, exon labels, HGVS fragments) are ignored.
-- `Methylation signature ST-EPN-ZFTA` is mapped as `ZFTA::RELA`.
+- `Methylation signature ST-EPN-ZFTA` (supratentorial ependymoma, ZFTA fusion-positive) is mapped to ZFTA only, as a fusion with an unknown partner: the methylation class does not identify the partner (RELA, NCOA1, NCOA2, MAML2 or MN1).
 - Profiles without a gene symbol that has a UniProt entry (e.g. TMB, MSI, IGH, microRNAs) go to the failed-rows file.
 
 ---

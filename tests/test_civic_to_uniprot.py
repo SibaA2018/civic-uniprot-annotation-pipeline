@@ -143,6 +143,16 @@ class ExpandByGeneTest(unittest.TestCase):
         self.assertEqual(expanded["is_fusion"].tolist(), [True, True, False, False])
         self.assertEqual(expanded["doid"].tolist(), ["DOID:3908"] * 3 + ["DOID:1612"])
 
+    def test_zfta_methylation_class_maps_to_zfta_only(self):
+        df = pd.DataFrame({"molecular_profile": ["Methylation signature ST-EPN-ZFTA"],
+                           "doid": [None], "therapies": [None], "evidence_id": [11445]})
+        df = pipeline.prepare_records(df)
+        df["uniprot_ids"] = [["C9JLR9"]]
+        expanded = pipeline.expand_by_gene(df)
+        self.assertEqual(expanded["gene_symbol"].tolist(), ["ZFTA"])
+        self.assertEqual(expanded["is_fusion"].tolist(), [True])
+        self.assertEqual(expanded["molecular_profile"].iloc[0], "Methylation signature ST-EPN-ZFTA")
+
     def test_record_without_genes_is_kept(self):
         df = pd.DataFrame({"molecular_profile": ["v::? Fusion"], "doid": [None],
                            "therapies": [None], "evidence_id": [5]})

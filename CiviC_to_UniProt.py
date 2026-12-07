@@ -310,7 +310,11 @@ EVIDENCE_TYPE_DEF = {
 
 # Molecular profiles that need rewriting before gene extraction.
 PROFILE_REPLACEMENTS = {
-    "Methylation signature ST-EPN-ZFTA": "ZFTA::RELA",
+    # ST-EPN-ZFTA is the DNA-methylation class "supratentorial ependymoma, ZFTA fusion-positive".
+    # The class is defined by a ZFTA fusion, but the partner varies (RELA, NCOA1, NCOA2, MAML2,
+    # MN1), so only ZFTA is mapped. "?" marks the unknown partner, like "v" in "v::ALK", so ZFTA
+    # still gets the fusion-protein note.
+    "Methylation signature ST-EPN-ZFTA": "ZFTA::?",
 }
 
 
