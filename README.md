@@ -19,21 +19,30 @@ A Python pipeline that converts **CIViC clinical variant evidence** into **UniPr
 
 ## Usage
 
+Set up once:
+
 ```bash
 git clone https://github.com/SibaA2018/civic-uniprot-annotation-pipeline.git
 cd civic-uniprot-annotation-pipeline
 pip install -r requirements.txt
-python CiviC_to_UniProt.py 01-Dec-2026-AcceptedClinicalEvidenceSummaries.tsv
 ```
 
-Output files are written **next to the input file**, named after it:
+For each CIViC release, put the downloaded TSV in its own folder inside the project (e.g. `December2026/`) and pass the script the path to it, from the project folder:
+
+```bash
+python CiviC_to_UniProt.py December2026/01-Dec-2026-AcceptedClinicalEvidenceSummaries.tsv 2> December2026/run.log
+```
+
+The argument is a path to the input file: a bare filename if the TSV is in the current folder, or a relative or full path if it is somewhere else. `2> December2026/run.log` saves the progress and summary messages (records dropped, lookup results, failed genes) to a log file; leave it off to see them on screen instead.
+
+Output files are written **next to the input file** (here, in `December2026/`), named after it:
 
 | File | Contents |
 | --- | --- |
 | `<input>_uniprot_annotations.txt` | The annotations (tab-delimited, `\n` line endings, no quoting) |
 | `<input>_failed_uniprot_rows.tsv` | Records/genes with no UniProt accession, for review. Written on every run (header only if nothing failed). |
 
-Progress and summary counts (records dropped, lookup results, failed genes) are logged to the console. To keep a log: `python CiviC_to_UniProt.py input.tsv 2> run.log`.
+The gene cache (`uniprot_gene_cache.tsv`) is always read from and saved next to the script, wherever the input file is.
 
 ---
 
